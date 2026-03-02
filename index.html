@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arcane Rush Tracker ULTIMATE</title>
+
+<link rel="manifest" href="manifest.json">
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function() {
+    navigator.serviceWorker.register('service-worker.js');
+  });
+}
+</script>
+
+<style>
+body{
+  margin:0;
+  font-family:'Segoe UI',sans-serif;
+  background:linear-gradient(135deg,#141e30,#243b55);
+  color:#fff;
+}
+
+h1{
+  text-align:center;
+  padding:20px;
+  font-size:28px;
+  letter-spacing:1px;
+}
+
+.container{
+  width:95%;
+  margin:auto;
+}
+
+.controls{
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  justify-content:center;
+  margin-bottom:20px;
+}
+
+select,input,button{
+  padding:8px 10px;
+  border-radius:6px;
+  border:none;
+  font-size:14px;
+}
+
+input{
+  background:#1f2b3d;
+  color:white;
+}
+
+select{
+  background:#1f2b3d;
+  color:white;
+}
+
+button{
+  cursor:pointer;
+  font-weight:bold;
+  transition:0.2s;
+}
+
+button.primary{ background:#4cafef; color:white; }
+button.danger{ background:#e53935; color:white; }
+button.secondary{ background:#6c757d; color:white; }
+
+button:hover{ transform:scale(1.05); }
+
+table{
+  width:100%;
+  border-collapse:collapse;
+  background:#1f2b3d;
+  border-radius:10px;
+  overflow:hidden;
+}
+
+th,td{
+  padding:10px;
+  text-align:left;
+}
+
+th{
+  background:#27374d;
+  cursor:pointer;
+}
+
+tr:nth-child(even){
+  background:#223047;
+}
+
+tr:hover{
+  background:#30475e;
+}
+
+.priority-alta{ background:#1b5e20 !important; }
+.priority-media{ background:#8d6e00 !important; }
+.priority-bassa{ background:#7f0000 !important; }
+
+td img{
+  vertical-align:middle;
+}
+
+@media(max-width:768px){
+  table,thead,tbody,th,td,tr{
+    display:block;
+  }
+  th{ display:none; }
+  tr{ margin-bottom:15px; }
+  td{ padding:6px; }
+}
+</style>
+</head>
+
+<body>
+
+<h1>⚔ Arcane Rush Tracker ULTIMATE ⚔</h1>
+
+<div class="container">
+
+<div class="controls">
+<select id="dealerFilter"><option value="all">Tutti i Dealer</option></select>
+<select id="factionFilter"><option value="all">Tutte le Fazioni</option></select>
+<input type="text" id="searchInput" placeholder="🔍 Cerca carta...">
+<button class="secondary" onclick="resetData()">Reset</button>
+<button class="primary" onclick="exportCSV()">Esporta CSV</button>
+</div>
+
+<table>
+<thead>
+<tr>
+<th data-column="dealer">Dealer</th>
+<th data-column="faction">Fazione</th>
+<th data-column="card">Carta</th>
+<th data-column="effect">Effetto</th>
+<th data-column="level">Livello</th>
+<th data-column="priority">Priorità</th>
+<th data-column="play">Giocabilità</th>
+<th>❌</th>
+</tr>
+</thead>
+<tbody id="tableBody"></tbody>
+</table>
+
+<h3 style="text-align:center;margin-top:30px;">➕ Aggiungi Carta</h3>
+
+<div class="controls">
+<input id="newDealer" placeholder="Dealer">
+<input id="newFaction" placeholder="Fazione">
+<input id="newCard" placeholder="Nome Carta">
+<input id="newEffect" placeholder="Effetto">
+<input id="newLevel" placeholder="Livello (1,3,5)">
+<input id="newPriority" placeholder="Alta/Media/Bassa">
+<input id="newPlay" placeholder="Giocabilità">
+<button class="primary" onclick="addCard()">Aggiungi</button>
+</div>
+
+</div>
+
+<script>
+const defaultCards=[
+{dealer:"Fiddle",faction:"Orc",card:"Orc Warrior",effect:"Danno +2",level:"1",priority:"Alta",play:"Early strong"},
+{dealer:"Tuck",faction:"Pirate",card:"Pirate Captain",effect:"Buff ATK",level:"3",priority:"Media",play:"Combo"},
+{dealer:"Gorm",faction:"Dragon",card:"Dragon Whelp",effect:"AoE",level:"5",priority:"Alta",play:"Versatile"}
+];
+
+let cards=JSON.parse(localStorage.getItem("arcaneCards"))||[...defaultCards];
+
+function getLevelIcon(level){
+const path="immagini/Flag/";
+switch(level){
+case "1":
+case "Inizio":
+return `<img src="${path}Flag_Level_1_Star.png" width="28" title="Livello 1">`;
+case "3":
+case "Lvl 3":
+return `<img src="${path}Flag_Level_3_Star.png" width="28" title="Livello 3">`;
+case "5":
+case "Lvl 5":
+return `<img src="${path}Flag_Level_5_Star.png" width="28" title="Livello 5">`;
+default:
+return level;
+}
+}
+
+function renderFilters(){
+const dealers=[...new Set(cards.map(c=>c.dealer))];
+const factions=[...new Set(cards.map(c=>c.faction))];
+dealerFilter.innerHTML=`<option value="all">Tutti i Dealer</option>`;
+factionFilter.innerHTML=`<option value="all">Tutte le Fazioni</option>`;
+dealers.forEach(d=>dealerFilter.innerHTML+=`<option value="${d}">${d}</option>`);
+factions.forEach(f=>factionFilter.innerHTML+=`<option value="${f}">${f}</option>`);
+}
+
+function renderTable(sortColumn=null,sortAsc=true){
+tableBody.innerHTML="";
+const dealerVal=dealerFilter.value;
+const factionVal=factionFilter.value;
+const searchVal=searchInput.value.toLowerCase();
+
+let filtered=cards.filter(c=>
+(dealerVal==="all"||c.dealer===dealerVal)&&
+(factionVal==="all"||c.faction===factionVal)&&
+(c.card.toLowerCase().includes(searchVal)||c.effect.toLowerCase().includes(searchVal))
+);
+
+if(sortColumn){
+filtered.sort((a,b)=>{
+if(a[sortColumn]<b[sortColumn]) return sortAsc?-1:1;
+if(a[sortColumn]>b[sortColumn]) return sortAsc?1:-1;
+return 0;
+});
+}
+
+filtered.forEach((c)=>{
+const row=document.createElement("tr");
+row.classList.add(`priority-${c.priority.toLowerCase()}`);
+row.innerHTML=`
+<td>${c.dealer}</td>
+<td>${c.faction}</td>
+<td>${c.card}</td>
+<td>${c.effect}</td>
+<td>${getLevelIcon(c.level)}</td>
+<td>${c.priority}</td>
+<td>${c.play}</td>
+<td><button class="danger" onclick="removeCard(${cards.indexOf(c)})">X</button></td>
+`;
+tableBody.appendChild(row);
+});
+}
+
+function addCard(){
+const newCard={
+dealer:newDealer.value,
+faction:newFaction.value,
+card:newCard.value,
+effect:newEffect.value,
+level:newLevel.value,
+priority:newPriority.value,
+play:newPlay.value
+};
+cards.push(newCard);
+localStorage.setItem("arcaneCards",JSON.stringify(cards));
+renderFilters();
+renderTable();
+}
+
+function removeCard(index){
+cards.splice(index,1);
+localStorage.setItem("arcaneCards",JSON.stringify(cards));
+renderFilters();
+renderTable();
+}
+
+function resetData(){
+cards=[...defaultCards];
+localStorage.setItem("arcaneCards",JSON.stringify(cards));
+renderFilters();
+renderTable();
+}
+
+function exportCSV(){
+let csv="Dealer,Fazione,Carta,Effetto,Livello,Priorità,Giocabilità\n";
+cards.forEach(c=>{
+csv+=`${c.dealer},${c.faction},${c.card},${c.effect},${c.level},${c.priority},${c.play}\n`;
+});
+const blob=new Blob([csv],{type:"text/csv"});
+const link=document.createElement("a");
+link.href=URL.createObjectURL(blob);
+link.download="arcane_tracker.csv";
+link.click();
+}
+
+dealerFilter.addEventListener("change",()=>renderTable());
+factionFilter.addEventListener("change",()=>renderTable());
+searchInput.addEventListener("input",()=>renderTable());
+
+let sortColumn=null;
+let sortAsc=true;
+document.querySelectorAll("th[data-column]").forEach(th=>{
+th.addEventListener("click",()=>{
+const col=th.getAttribute("data-column");
+if(sortColumn===col) sortAsc=!sortAsc;
+else{sortColumn=col;sortAsc=true;}
+renderTable(sortColumn,sortAsc);
+});
+});
+
+renderFilters();
+renderTable();
+</script>
+
+</body>
+</html>
